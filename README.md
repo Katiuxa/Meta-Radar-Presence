@@ -38,27 +38,6 @@ A phone that hides its address, or that never answers the network, cannot be see
 
 ---
 
-## Controls
-
-| Key | Action |
-| :--- | :--- |
-| `<` / `>` | Move |
-| `OK` | Open, save, or close an alert |
-| `Esc` | Back |
-| `W` | Wi-Fi networks |
-| `S` | Refresh the scan. On the network list, rename that network |
-| `N` | New only, in the log |
-| `Del` | Clear the log, after a confirm |
-| `H` | Help |
-| `D` | Log |
-| `R` | Rest. From the QR screen this rest is silent |
-| `M` | Sound on / off |
-| `A` | Alerts on / off, on the alert list |
-
-The menu is Wi-Fi Devices, Alerts, Remote watch, Log, Rest mode, Audio, and Help.
-
----
-
 ## Hardware
 
 * **Supported:** M5Stack Cardputer ADV (Stamp-S3A, ESP32-S3, 8 MB flash, no PSRAM).
