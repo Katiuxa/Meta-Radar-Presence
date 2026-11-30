@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="referrer" content="no-referrer" />
+<meta name="theme-color" content="#030806" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Radar Presence" />
+<link rel="icon" href="/icon.svg" />
+<link rel="apple-touch-icon" href="/icon.svg" />
+<title>META RADAR PRESENCE</title>
+<style>
+  :root { color-scheme: dark; --g: #00ff6a; --t: #d8ffe8; --m: #3d8f62; --o: #ffab00; --c: #07150e; --b: #145c38; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0 auto; background: #030806; color: var(--t);
+    font: 15px Consolas, "Courier New", monospace;
+    padding: calc(12px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom));
+    max-width: 560px;
+  }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  h1 { font-size: 14px; letter-spacing: .25em; color: var(--g); margin: 0; }
+  .sub { color: var(--m); font-size: 12px; text-align: right; }
+  .net { font-size: 20px; margin: 10px 0 2px; }
+  .row { display: flex; gap: 8px; margin: 12px 0; }
+  button {
+    font: inherit; color: var(--t); background: var(--c); border: 1px solid var(--b);
+    border-radius: 8px; padding: 12px; cursor: pointer; min-height: 46px;
+  }
+  button:active { border-color: var(--g); }
+  .big { flex: 1; font-size: 16px; font-weight: 700; }
+  .on { color: var(--g); border-color: var(--g); }
+  .off { color: var(--o); border-color: var(--o); }
+  .box { border: 1px solid var(--b); border-radius: 10px; padding: 10px 12px; margin: 10px 0; background: var(--c); }
+  .box.warn { border-color: var(--o); }
+  .box p { margin: 0 0 8px; font-size: 13px; line-height: 1.45; }
+  .box .row { margin: 6px 0 0; }
+  .box button { flex: 1; min-height: 40px; padding: 8px; font-size: 13px; }
+  .tabs { display: flex; gap: 6px; margin: 14px 0 8px; }
+  .tabs button { flex: 1; padding: 10px 4px; font-size: 13px; }
+  .tabs button.sel { color: #030806; background: var(--g); border-color: var(--g); }
+  .tabs button.sel .count { color: #030806; }
+  .card {
+    background: var(--c); border: 1px solid var(--b); border-radius: 10px;
+    padding: 10px 12px; margin: 8px 0; display: flex; align-items: center; gap: 10px;
+  }
+  .card.new { border-color: var(--o); background: #1c1400; }
+  .grow { flex: 1; min-width: 0; }
+  .name { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta { color: var(--m); font-size: 12px; margin-top: 2px; }
+  .pill { font-size: 12px; font-weight: 700; }
+  .card button { padding: 8px 10px; min-height: 38px; font-size: 12px; }
+  #info { position: fixed; left: 10px; right: 10px; top: calc(72px + env(safe-area-inset-top));
+    background: #07150e; border: 2px solid var(--g); border-radius: 12px; padding: 14px; z-index: 6; }
+  #info b { font-size: 18px; }
+  #info p { margin: 6px 0; }
+  #info .dim { color: var(--m); font-size: 12px; }
+  #info button { width: 100%; margin-top: 10px; }
+  .when { color: var(--m); font-size: 12px; width: 70px; flex: none; }
+  .what { width: 58px; flex: none; font-size: 12px; font-weight: 700; }
+  .empty { color: var(--m); text-align: center; padding: 30px 0; }
+  .note { color: var(--m); font-size: 12px; text-align: center; margin-top: 18px; line-height: 1.5; }
+  .err { color: var(--o); text-align: center; padding: 40px 10px; font-size: 16px; line-height: 1.6; }
+  .filters { display: flex; gap: 6px; margin-bottom: 6px; }
+  .filters button { flex: 1; padding: 8px 4px; min-height: 36px; font-size: 12px; }
+  .filters button.sel { border-color: var(--g); color: var(--g); }
+  .count { color: var(--o); }
+  #banner {
+    position: fixed; left: 10px; right: 10px; top: calc(10px + env(safe-area-inset-top));
+    background: #1c1400; border: 2px solid var(--o); border-radius: 12px; padding: 14px;
+    font-size: 17px; z-index: 5; box-shadow: 0 8px 30px #000c;
+  }
+  #banner small { display: block; color: var(--m); font-size: 12px; margin-top: 4px; }
+  #banner button { margin-top: 10px; width: 100%; }
+  #live {
+    margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; font-size: 14px; font-weight: 700;
+    border: 1px solid var(--b); display: flex; align-items: center; gap: 8px;
+  }
+  #live small { font-weight: 400; color: var(--m); display: block; font-size: 12px; margin-top: 2px; }
+  #live .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--g); box-shadow: 0 0 8px var(--g); }
+  #live.bad { border-color: #ff4d4d; color: #ff6b6b; background: #1a0606; }
+  #live.bad .dot { background: #ff4d4d; box-shadow: 0 0 8px #ff4d4d; }
+  #live.warn { border-color: var(--o); color: var(--o); background: #1c1400; }
+  #live.warn .dot { background: var(--o); box-shadow: 0 0 8px var(--o); }
+  .stale #list, .stale .tabs, .stale .filters { opacity: .4; }
+  .netrow { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 0; }
+  .netrow .net { margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .netrow button { min-height: 32px; padding: 4px 10px; font-size: 12px; }
+  .ssid { color: var(--m); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>META RADAR PRESENCE</h1>
+  <div class="sub" id="sweep">--:--</div>
+</header>
+<div class="netrow"><div class="net" id="net">Connecting…</div><button type="button" id="netName" hidden>Name</button></div>
+<div class="ssid" id="ssid"></div>
+<div id="live"><span class="dot"></span><div><span id="liveText">Connecting…</span><small id="liveSub"></small></div></div>
+
+<div id="info" hidden>
+  <b id="iName"></b>
+  <p id="iStat"></p>
+  <p id="iIp"></p>
+  <p class="dim" id="iMac"></p>
+  <p class="dim" id="iGuess"></p>
+  <button type="button" id="iClose">Close</button>
+</div>
+<div id="banner" hidden>
+  <div id="bannerText"></div>
+  <small id="bannerWhen"></small>
+  <button type="button" id="bannerOk">OK</button>
+</div>
+
+<div id="app">
+  <div class="box" id="pushBox">
+    <p id="pushText">Alerts on this phone: off</p>
+    <div class="row">
+      <button type="button" id="pushBtn">Turn on</button>
+      <button type="button" id="pushTest" hidden>Test</button>
+    </div>
+  </div>
+  <div class="row">
+    <button class="big" id="alerts" type="button">Alerts</button>
+    <button id="sweepBtn" type="button">Sweep</button>
+  </div>
+  <div class="tabs">
+    <button type="button" data-tab="devices" class="sel">Devices</button>
+    <button type="button" data-tab="log">Log</button>
+    <button type="button" data-tab="new">New <span class="count" id="newCount"></span></button>
+  </div>
+  <div class="filters" id="filters" hidden>
+    <button type="button" data-f="day" class="sel">Today</button>
+    <button type="button" data-f="week">7 days</button>
+    <button type="button" data-f="all">All</button>
+  </div>
+  <div id="list"></div>
+  <p class="note">Only you should have this link.<br>The radar PC must stay on and online.</p>
+</div>
+<div class="err" id="err" hidden></div>
+
+<script>
+const S = { tab: "devices", range: "day", data: null, busy: false, lastSeen: 0, audio: null, okAt: 0, skew: 0, failed: false };
+const $ = (id) => document.getElementById(id);
+const pad = (n) => String(n).padStart(2, "0");
+
+(function takeKey() {
+  const u = new URL(location.href);
+  const k = u.searchParams.get("k");
+  if (k) {
+    localStorage.setItem("rk", k);
+    history.replaceState(null, "", "/m");
+  }
+  const key = localStorage.getItem("rk") || "";
+  if (key) {
+    const link = document.createElement("link");
+    link.rel = "manifest";
+    link.href = "/manifest.webmanifest?k=" + encodeURIComponent(key);
+    document.head.appendChild(link);
+  }
+})();
+const KEY = () => localStorage.getItem("rk") || "";
+
+function hm(e) { if (!e) return "--:--"; const d = new Date(e * 1000); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+function when(e) {
+  const d = new Date(e * 1000), now = new Date();
+  if (d.toDateString() === now.toDateString()) return hm(e);
+  return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + " " + hm(e);
+}
+function esc(s) { return String(s || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function dayStart() { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() / 1000; }
+
+async function api(path, body) {
+  const headers = { "X-Radar-Key": KEY() };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const r = await fetch(path, {
+    method: body === undefined ? "GET" : "POST",
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    cache: "no-store"
+  });
+  if (r.status === 403) throw new Error("expired");
+  if (!r.ok) throw new Error("http " + r.status);
+  return r.json();
+}
+
+function nameOf(mac, fallback) {
+  const d = S.data;
+  const hit = d.devices.find(x => x.mac === mac) || d.saved.find(x => x.mac === mac);
+  return (hit && hit.name) || fallback || mac;
+}
+
+function renderDevices() {
+  const d = S.data;
+  const saved = new Map(d.saved.map(s => [s.mac, s]));
+  const rows = [];
+  const seen = new Set();
+  d.devices.forEach(x => {
+    if (!x.home && !x.name && !saved.has(x.mac)) return;
+    seen.add(x.mac);
+    rows.push({ ...x, alarm: saved.has(x.mac) ? saved.get(x.mac).alarm : x.alarm, booked: saved.has(x.mac) });
+  });
+  d.saved.forEach(s => {
+    if (seen.has(s.mac) || s.kind === "ble") return;
+    rows.push({ ...s, home: false, fresh: false, booked: true });
+  });
+  rows.sort((a, b) => {
+    const ra = (a.name && a.home) ? 0 : (a.fresh && a.home) ? 1 : a.name ? 2 : 3;
+    const rb = (b.name && b.home) ? 0 : (b.fresh && b.home) ? 1 : b.name ? 2 : 3;
+    return (ra - rb) || ((b.last || 0) - (a.last || 0)) || String(a.name || a.guess).localeCompare(String(b.name || b.guess));
+  });
+  if (!rows.length) return '<div class="empty">Nobody answering yet</div>';
+  return rows.map(x => {
+    const st = !x.home ? ["Disconnected", "var(--m)"] : (x.fresh ? ["New", "var(--o)"] : ["Connected", "var(--g)"]);
+    const armed = !!(+x.alarm);
+    const alarmBtn = x.booked
+      ? `<button type="button" data-alarm="${esc(x.mac)}" class="${armed ? "off" : ""}">${armed ? "ALERT" : "ALERT OFF"}</button>`
+      : "";
+    return `<div class="card${x.fresh ? " new" : ""}" data-ip="${esc(x.ip || "")}" data-mac="${esc(x.mac || "")}" data-guess="${esc(x.guess || "")}" data-home="${x.home ? 1 : 0}" data-label="${esc(x.name || x.guess || "Device")}">
+      <div class="grow">
+        <div class="name">${esc(x.name || x.guess || x.mac)}</div>
+        <div class="meta"><span class="pill" style="color:${st[1]}">${st[0]}</span> · ${esc(x.ip || "")} · ${esc(x.mac)}</div>
+      </div>
+      <button type="button" data-name="${esc(x.mac)}" data-cur="${esc(x.name || "")}">Name</button>
+      ${alarmBtn}
+    </div>`;
+  }).join("");
+}
+
+function renderLog(onlyNew) {
+  const d = S.data;
+  const since = S.range === "day" ? dayStart() : S.range === "week" ? Date.now() / 1000 - 7 * 86400 : 0;
+  const rows = d.diary.filter(L => (L.kind === "in" || L.kind === "out") && L.via !== "ble" && L.epoch >= since && (!onlyNew || L.new)).slice().reverse();
+  if (!rows.length) return `<div class="empty">${onlyNew ? "No new devices in this time" : "Nothing in this time"}</div>`;
+  return rows.map(L => {
+    const what = L.new ? ["NEW", "var(--o)"] : L.kind === "in" ? ["Joined", "var(--g)"] : ["Left", "var(--o)"];
+    return `<div class="card${L.new ? " new" : ""}">
+      <div class="when">${when(L.epoch)}</div>
+      <div class="what" style="color:${what[1]}">${what[0]}</div>
+      <div class="grow"><div class="name">${esc(nameOf(L.mac, L.text))}</div>
+      <div class="meta">${esc(L.mac || "")}</div></div>
+    </div>`;
+  }).join("");
+}
+
+function render() {
+  const d = S.data;
+  if (!d) return;
+  const alias = (d.net_names || {})[d.ssid] || "";
+  $("net").textContent = alias || d.ssid || "No Wi-Fi";
+  $("ssid").textContent = alias ? d.ssid : "";
+  $("netName").hidden = !d.ssid;
+  $("netName").textContent = alias ? "Rename" : "Name";
+  $("sweep").textContent = d.devices.filter(x => x.home).length + " online";
+  const on = d.alerts_on !== false;
+  const a = $("alerts");
+  a.textContent = on ? "Alerts ON" : "Alerts OFF";
+  a.className = "big " + (on ? "on" : "off");
+  const fresh = d.diary.filter(L => L.new && L.epoch >= dayStart()).length;
+  $("newCount").textContent = fresh ? "(" + fresh + ")" : "";
+  document.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("sel", b.dataset.tab === S.tab));
+  document.querySelectorAll("[data-f]").forEach(b => b.classList.toggle("sel", b.dataset.f === S.range));
+  $("filters").hidden = S.tab === "devices";
+  if (!S.busy) $("list").innerHTML = S.tab === "devices" ? renderDevices() : renderLog(S.tab === "new");
+}
+
+function beep() {
+  try {
+    if (!S.audio) S.audio = new (window.AudioContext || window.webkitAudioContext)();
+    const ctx = S.audio;
+    for (let i = 0; i < 3; i++) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "square"; o.frequency.value = 1760;
+      g.gain.value = 0.08;
+      o.connect(g); g.connect(ctx.destination);
+      const t = ctx.currentTime + i * 0.35;
+      o.start(t); o.stop(t + 0.2);
+    }
+  } catch (e) {}
+}
+
+function checkAlerts() {
+  const d = S.data;
+  const hits = d.diary.filter(L => L.bell && L.epoch > S.lastSeen);
+  const newest = d.diary.reduce((m, L) => Math.max(m, L.epoch || 0), S.lastSeen);
+  if (S.lastSeen && hits.length) {
+    const L = hits[hits.length - 1];
+    const name = nameOf(L.mac, L.text);
+    $("bannerText").textContent = L.new ? "NEW device: " + name : name + (L.kind === "in" ? " joined" : " left");
+    $("bannerWhen").textContent = when(L.epoch) + " · " + (d.ssid || "");
+    $("banner").hidden = false;
+    beep();
+    if (navigator.vibrate) navigator.vibrate([300, 120, 300]);
+  }
+  S.lastSeen = newest || Date.now() / 1000;
+}
+
+function isIos() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
+function standalone() { return matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; }
+
+async function pushState() {
+  const box = $("pushBox"), txt = $("pushText"), btn = $("pushBtn"), test = $("pushTest");
+  test.hidden = true;
+  box.classList.remove("warn");
+  const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  if (!supported) {
+    if (isIos() && !standalone()) {
+      txt.innerHTML = "iPhone: to get alerts with the screen off, tap <b>Share</b> → <b>Add to Home Screen</b>, then open <b>Radar Presence</b> from the home screen.";
+    } else {
+      txt.textContent = "This browser cannot show alerts when closed. Keep this page open to hear them.";
+    }
+    btn.hidden = true;
+    box.classList.add("warn");
+    return;
+  }
+  btn.hidden = false;
+  if (Notification.permission === "denied") {
+    txt.textContent = "Notifications are blocked for this site. Allow them in the browser settings.";
+    btn.hidden = true;
+    box.classList.add("warn");
+    return;
+  }
+  const reg = await navigator.serviceWorker.getRegistration("/");
+  const sub = reg && await reg.pushManager.getSubscription();
+  if (sub && Notification.permission === "granted") {
+    txt.textContent = "Alerts on this phone: ON. They arrive even with the screen off.";
+    btn.textContent = "Turn off";
+    btn.dataset.mode = "off";
+    test.hidden = false;
+  } else {
+    txt.textContent = "Alerts on this phone: off. Turn on to get a notification for every alert.";
+    btn.textContent = "Turn on";
+    btn.dataset.mode = "on";
+  }
+}
+
+function keyBytes(b64) {
+  const pad = "=".repeat((4 - b64.length % 4) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, c => c.charCodeAt(0));
+}
+
+async function pushOn() {
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") return pushState();
+  const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+  await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  const want = S.data && S.data.push_key;
+  if (!want) throw new Error("no key");
+  if (sub) await sub.unsubscribe();
+  sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(want) });
+  await api("/api/push/subscribe", { sub: sub.toJSON() });
+  await pushState();
+}
+
+async function pushOff() {
+  const reg = await navigator.serviceWorker.getRegistration("/");
+  const sub = reg && await reg.pushManager.getSubscription();
+  if (sub) {
+    await api("/api/push/unsubscribe", { endpoint: sub.endpoint }).catch(() => {});
+    await sub.unsubscribe();
+  }
+  await pushState();
+}
+
+function ago(sec) {
+  sec = Math.max(0, Math.round(sec));
+  if (sec < 60) return sec + " s ago";
+  if (sec < 3600) return Math.round(sec / 60) + " min ago";
+  return when(Date.now() / 1000 - sec);
+}
+
+function health() {
+  const box = $("live"), d = S.data;
+  let cls = "", head = "", sub = "";
+  const sinceOk = (Date.now() - S.okAt) / 1000;
+  if (!d || S.failed) {
+    cls = "bad";
+    head = "RADAR OFFLINE";
+    sub = d ? "No contact since " + hm(S.okAt / 1000) + ". What you see is NOT live." : "Is the radar PC on and online?";
+  } else {
+    const serverNow = d.now + sinceOk;
+    const swept = serverNow - (d.sweep_at || 0);
+    const limit = (d.every || 20) * 3 + 15;
+    if (!d.watching || !d.ssid) {
+      cls = "bad"; head = "RADAR NOT ON WI-FI"; sub = "It is not watching any network.";
+    } else if (!d.sweep_at || swept > limit) {
+      cls = "warn"; head = "RADAR NOT SWEEPING"; sub = d.sweep_at ? "Last real check " + ago(swept) + "." : "Waiting for the first check.";
+    } else {
+      head = "LIVE"; sub = d.sweeping ? "Checking the Wi-Fi now…" : "Last check " + ago(swept);
+    }
+  }
+  box.className = cls;
+  $("liveText").textContent = head;
+  $("liveSub").textContent = sub;
+  document.body.classList.toggle("stale", cls === "bad" || cls === "warn");
+}
+
+function expired() {
+  $("app").hidden = true;
+  $("banner").hidden = true;
+  $("err").hidden = false;
+  $("err").innerHTML = "This link is no longer valid.<br>Scan the QR on the radar again<br>(Menu → Remote watch).";
+}
+
+async function pull() {
+  try {
+    S.data = await api("/api/state");
+    S.okAt = Date.now();
+    S.failed = false;
+    render();
+    checkAlerts();
+  } catch (e) {
+    if (e.message === "expired") return expired();
+    S.failed = true;
+  }
+  health();
+}
+
+document.addEventListener("click", async (e) => {
+  if (!S.audio) { try { S.audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (err) {} }
+  if (e.target.id === "iClose" || e.target.closest("#iClose")) {
+    $("info").hidden = true;
+    return;
+  }
+  const card = e.target.closest(".card");
+  if (card && !e.target.closest("button")) {
+    $("iName").textContent = card.dataset.label || "Device";
+    $("iStat").textContent = card.dataset.home === "1" ? "Online" : "Offline";
+    $("iIp").textContent = card.dataset.ip || "no IP";
+    $("iMac").textContent = card.dataset.mac || "";
+    $("iGuess").textContent = card.dataset.guess || "";
+    $("info").hidden = false;
+    return;
+  }
+  const b = e.target.closest("button");
+  if (!b) return;
+  try {
+    if (b.id === "bannerOk") { $("banner").hidden = true; return; }
+    if (b.id === "netName" && S.data && S.data.ssid) {
+      const cur = (S.data.net_names || {})[S.data.ssid] || "";
+      const name = prompt("Your name for " + S.data.ssid + "\n(e.g. Home, Work). Empty = real name.", cur);
+      if (name === null) return;
+      await api("/api/netname", { ssid: S.data.ssid, name: name.trim().slice(0, 16) });
+      return pull();
+    }
+    if (b.id === "pushBtn") {
+      b.disabled = true;
+      try { await (b.dataset.mode === "off" ? pushOff() : pushOn()); }
+      catch (err) {
+        if (err.message === "expired") throw err;
+        $("pushText").textContent = /push service/i.test(err.message)
+          ? "This browser has no push service. Use Chrome on Android, or the home-screen app on iPhone."
+          : "Could not turn on alerts here. Try again.";
+      }
+      b.disabled = false;
+      return;
+    }
+    if (b.id === "pushTest") {
+      b.textContent = "Sent";
+      await api("/api/push/test", {});
+      setTimeout(() => { b.textContent = "Test"; }, 2500);
+      return;
+    }
+    if (b.dataset.tab) { S.tab = b.dataset.tab; if (S.tab === "new" && S.range === "day") S.range = "week"; render(); return; }
+    if (b.dataset.f) { S.range = b.dataset.f; render(); return; }
+    if (b.id === "alerts") {
+      const on = S.data && S.data.alerts_on !== false;
+      if (on && !confirm("Turn alerts OFF? Nothing will sound or notify. The log keeps recording.")) return;
+      await api("/api/alerts", { on: !on });
+      return pull();
+    }
+    if (b.id === "sweepBtn") {
+      b.textContent = "…";
+      await api("/api/sweep", {});
+      setTimeout(() => { b.textContent = "Sweep"; pull(); }, 1500);
+      return;
+    }
+    if (b.dataset.alarm) {
+      await api("/api/alarm", { mac: b.dataset.alarm });
+      return pull();
+    }
+    if (b.dataset.name) {
+      S.busy = true;
+      const name = prompt("Name for this device", b.dataset.cur || "");
+      S.busy = false;
+      if (name === null) return;
+      await api("/api/name", { mac: b.dataset.name, name: name.trim().slice(0, 18), kind: "wifi" });
+      return pull();
+    }
+  } catch (err) {
+    S.busy = false;
+    if (err.message === "expired") expired();
+  }
+});
+
+if (!KEY() && location.hostname !== "127.0.0.1" && location.hostname !== "localhost") {
+  expired();
+} else {
+  pull().then(pushState);
+  setInterval(pull, 4000);
+  setInterval(health, 1000);
+}
+</script>
+</body>
+</html>

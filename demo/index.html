@@ -1,0 +1,1112 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>META RADAR PRESENCE</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 18px;
+    background: #020604; color: #b7ffd4;
+    font-family: Consolas, "Courier New", monospace;
+  }
+  h1 { font-size: 13px; letter-spacing: .28em; font-weight: 600; margin: 0; color: #3d8f62; }
+  .frame {
+    background: #06140c; border: 1px solid #145c38; border-radius: 28px;
+    padding: 22px 22px 16px; box-shadow: 0 0 40px #00ff6a22, 0 20px 60px #000a;
+    max-width: calc(100vw - 24px);
+  }
+  canvas {
+    width: min(720px, calc(100vw - 72px)); height: auto; aspect-ratio: 720 / 405;
+    background: #000; border-radius: 8px;
+    image-rendering: auto; display: block;
+  }
+  .keys { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 760px; }
+  button {
+    background: #06140c; color: #b7ffd4; border: 1px solid #145c38; border-radius: 4px;
+    padding: 8px 14px; font: 12px Consolas, "Courier New", monospace; cursor: pointer;
+  }
+  button:hover { border-color: #00ff6a; color: #00ff6a; }
+  p.hint { margin: 0; color: #3d8f62; font-size: 12px; text-align: center; max-width: 740px; line-height: 1.45; }
+</style>
+</head>
+<body>
+<p id="status" hidden></p>
+<h1>META RADAR PRESENCE</h1>
+<div class="frame"><canvas id="lcd" width="720" height="405"></canvas></div>
+<div class="keys" id="keys"></div>
+<p class="hint">Remote watch: enciéndelo en el menú y escanea el QR con el móvil. Funciona desde cualquier red, sin tocar el router. En el móvil pulsa "Turn on" para recibir avisos aunque tengas la pantalla apagada. El PC del radar tiene que seguir encendido y con Internet.</p>
+<script>
+const S = 3;
+const c = document.getElementById("lcd");
+const g = c.getContext("2d");
+const BG = "#030806", CARD = "#07150e", BORDER = "#145c38", ACCENT = "#00ff6a";
+const TEXT = "#d8ffe8", MUTED = "#3d8f62", HOME = "#00ff6a";
+const NEWC = "#ffab00", WIFI = "#5dffb0";
+
+const KEYS = [
+  ["Arriba", "up"], ["Abajo", "down"], ["Enter", "enter"], ["Esc", "esc"],
+  ["H ayuda", "h"], ["D registro", "d"], ["S actualizar", "s"], ["R rest", "r"],
+  ["W redes", "w"], ["N nuevos", "n"], ["M sonido", "m"], ["Borrar", "del"]
+];
+document.getElementById("keys").innerHTML = KEYS.map(([l, a]) =>
+  `<button type="button" data-k="${a}">${l}</button>`).join("");
+
+const MENU = [
+  ["devices", "Wi-Fi Devices"],
+  ["saved", "Alerts"],
+  ["remote", "Remote watch"],
+  ["log", "Log"],
+  ["sleep", "Rest mode"],
+  ["sound", "Audio"],
+  ["help", "Help"]
+];
+const HELP = [
+  ["wifi", "How it works", "Leave the radar on any Wi-Fi.", "It sees every device that", "connects and disconnects.", "Each phone is a person."],
+  ["remote", "Remote watch", "Away from the radar? Turn it", "on, scan the QR with your", "phone and watch it live.", "Alerts reach you anywhere."],
+  ["devices", "Wi-Fi Devices", "Wi-Fi off, then press Refresh.", "Online: it is here.", "Offline: it left.", "New: never seen here before."],
+  ["saved", "Alerts", "Named devices stay here.", "ALERT on: you are warned", "each time it comes or goes.", "A NEW device always warns."],
+  ["log", "Log", "Who came, who left, and when.", "First-time visitors in orange.", "Learn the habits of the place.", "Names make it easy to read."],
+  ["wifi", "Networks", "Each Wi-Fi has its own list,", "names and log.", "Give it your own name,", "like Home or Work."],
+  ["sleep", "Rest mode", "Screen off, less battery.", "Menu rest shows a notice.", "QR rest stays silent.", "Alerts go to the phone."],
+  ["sound", "Audio", "The radar beeps when someone", "you watch comes or goes.", "Off: silent, still logged.", "Keep this PC on and online."],
+  ["author", "Author"]
+];
+
+const state = {
+  screen: "list",
+  sel: 0, menu: 0, focus: 0, dsel: 0, help: 0, wsel: 0, testMsg: "",
+  logVia: "all", logConfirm: false,
+  pass: "", show: false, open: false, ssid: "",
+  renameKind: "wifi", renameBack: "devices",
+  aps: [], scanning: true, link: false, liveSsid: "",
+  devices: [], saved: [], sweeping: false, refreshing: false, sweepFlash: 0,
+  radios: "wifi", sweepAt: 0,
+  diary: [], seenLog: -1, flashSeen: 0,
+  sound: true, popup: null,
+  joinMsg: "Connecting", joinFail: false,
+  alertsOn: true, netNames: {}, netEdit: "",
+  remoteOn: false, remoteStatus: "Off", remoteLink: "", remoteQr: [], pushCount: 0,
+  online: true
+};
+
+function rr(x, y, w, h, r, fill, stroke) {
+  g.beginPath();
+  g.roundRect(x, y, w, h, r);
+  if (fill) { g.fillStyle = fill; g.fill(); }
+  if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1; g.stroke(); }
+}
+function text(s, x, y, font, color, align) {
+  g.font = String(font).replace(/sans-serif/g, "Consolas, Courier New, monospace");
+  g.fillStyle = color; g.textAlign = align || "left"; g.textBaseline = "top";
+  g.fillText(String(s || ""), x, y);
+}
+function clip(s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n) : s; }
+function footer(a, b, c2) {
+  g.fillStyle = BG; g.fillRect(0, 118, 240, 17);
+  text(a, 6, 121, "11px sans-serif", MUTED);
+  text(b, 120, 121, "11px sans-serif", MUTED, "center");
+  text(c2, 234, 121, "11px sans-serif", MUTED, "right");
+}
+function pad(n) { return String(n).padStart(2, "0"); }
+function clock() { const d = new Date(); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+function hm(epoch) {
+  if (!epoch) return "--:--";
+  const d = new Date(epoch * 1000);
+  return pad(d.getHours()) + ":" + pad(d.getMinutes());
+}
+function dayMark(epoch) {
+  if (!epoch) return "--:--";
+  const d = new Date(epoch * 1000);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return hm(epoch);
+  return pad(d.getDate()) + "/" + pad(d.getMonth() + 1);
+}
+function kindLabel(k) {
+  return { in: "Came", out: "Left", link: "Link", drop: "No link", boot: "Note" }[k] || "Note";
+}
+function sweepMark() {
+  if (state.radios === "off") return "Paused";
+  return hm(state.sweepAt);
+}
+function paintSweep() {
+  if (!state.sweeping || state.screen === "sleep" || state.screen === "remote") return;
+  if (!state.refreshing && state.sweepFlash && Date.now() - state.sweepFlash > 1000) return;
+  g.font = "12px Consolas, Courier New, monospace";
+  const w = Math.ceil(g.measureText("Sweeping").width) + 8;
+  const x = 120 - w / 2;
+  g.fillStyle = BG;
+  g.fillRect(x, 0, w, 15);
+  text("Sweeping", 120, 2, "12px sans-serif", NEWC, "center");
+}
+function titleOf(d) { return d.name || d.guess || d.mac; }
+function typing() { return state.screen === "pass" || state.screen === "rename" || state.screen === "netname"; }
+function listTier(d) {
+  if (d.name && d.home) return 0;
+  if (d.home && (d.fresh || d.lastOne)) return 1;
+  if (!d.home && !d.name) return 2;
+  if (d.name) return 3;
+  if (d.guess === "Phone/tablet" || d.guess === "Phone/PC") return 4;
+  return 5;
+}
+function byPriority(a, b) {
+  const t = listTier(a) - listTier(b);
+  if (t) return t;
+  const tier = listTier(a);
+  if (tier === 1 || tier === 2 || tier === 3) return (b.last || 0) - (a.last || 0);
+  return titleOf(a).localeCompare(titleOf(b));
+}
+function wifiShown() {
+  const now = Date.now() / 1000;
+  const rows = state.devices.filter(d => d.home || d.name || (d.last && now - d.last < 600));
+  let best = 0;
+  rows.forEach(d => { if (d.home && d.arrived > best) best = d.arrived; });
+  rows.forEach(d => { d.lastOne = !!(best && d.home && d.arrived === best); });
+  return rows.sort(byPriority);
+}
+function logNamed(L) {
+  if (!L.mac) return false;
+  const hit = state.devices.find(d => d.mac === L.mac) || state.saved.find(d => d.mac === L.mac);
+  return !!(hit && hit.name);
+}
+function logRows() {
+  const v = state.logVia;
+  const raw = state.diary.filter(L => (L.kind === "in" || L.kind === "out") && L.via !== "ble" &&
+    (v !== "new" || !!L.new));
+  const kept = [];
+  const lastOf = (mac) => {
+    for (let i = kept.length - 1; i >= 0; i--) if (kept[i].mac === mac) return i;
+    return -1;
+  };
+  for (const L of raw) {
+    if (!L.new && !logNamed(L)) continue;
+    if (L.mac && !L.new) {
+      const i = lastOf(L.mac);
+      const prev = i >= 0 ? kept[i] : null;
+      if (prev && prev.kind === L.kind) continue;
+      if (L.kind === "in" && prev && prev.kind === "out" && L.epoch - prev.epoch < 180) {
+        kept.splice(i, 1);
+        continue;
+      }
+    }
+    kept.push(L);
+  }
+  return kept.reverse();
+}
+function newToday() {
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  return state.diary.filter(L => L.new && L.epoch * 1000 >= start.getTime()).length;
+}
+function eventName(L) {
+  if (L.mac) {
+    const hit = state.devices.find(d => d.mac === L.mac) || state.saved.find(d => d.mac === L.mac);
+    if (hit && hit.name) return hit.name;
+  }
+  return L.text;
+}
+function netLabel(ssid) {
+  return (state.netNames && state.netNames[ssid]) || ssid || "";
+}
+function drawList() {
+  text("Pick a network", 28, 6, "16px sans-serif", TEXT);
+  if (state.scanning && !state.aps.length) {
+    text("Scanning", 120, 70, "16px sans-serif", TEXT, "center");
+    footer("[;.] Move", "", "[S] Scan");
+    return;
+  }
+  const list = state.aps;
+  if (!list.length) {
+    text("No networks", 120, 64, "16px sans-serif", TEXT, "center");
+    footer("", "", "[S] Scan");
+    return;
+  }
+  if (state.sel >= list.length) state.sel = 0;
+  const top = Math.max(0, state.sel - 3);
+  list.forEach((ap, i) => {
+    const y = 28 + (i - top) * 22;
+    if (y < 26 || y > 112) return;
+    rr(4, y, 232, 20, 6, CARD, i === state.sel ? ACCENT : BORDER);
+    const alias = state.netNames[ap.ssid];
+    if (alias) {
+      text(clip(alias, 10), 12, y + 3, "14px sans-serif", ACCENT);
+      text(clip(ap.ssid, 12), 104, y + 5, "10px sans-serif", MUTED);
+    } else {
+      text(clip(ap.ssid, 16), 12, y + 3, "14px sans-serif", TEXT);
+    }
+    const tag = ap.connected ? "Here" : ap.saved ? "Saved" : ap.open ? "Open" : "locked";
+    text(tag, 222, y + 4, "11px sans-serif", ap.connected || ap.saved || ap.open ? HOME : MUTED, "right");
+  });
+  const cur = list[state.sel];
+  const ok = cur && (cur.connected || cur.saved || cur.open) ? "[OK] Join" : "[OK] Password";
+  footer("[N] Name", ok, state.link ? "[ESC] Menu" : "[S] Scan");
+}
+function drawNetName() {
+  text("Name this network", 120, 6, "15px sans-serif", TEXT, "center");
+  text(clip(state.netEdit, 26), 120, 28, "12px sans-serif", WIFI, "center");
+  rr(16, 48, 208, 26, 8, CARD, ACCENT);
+  text(clip(state.pass || "e.g. Home, Work", 16), 26, 53, "15px sans-serif", state.pass ? TEXT : MUTED);
+  text("Empty = show the real name", 120, 84, "11px sans-serif", MUTED, "center");
+  footer("[OK] Save", "[DEL] Erase", "[ESC] Back");
+}
+function drawPass() {
+  text("Password", 120, 8, "16px sans-serif", TEXT, "center");
+  text(clip(state.ssid, 24), 120, 30, "12px sans-serif", WIFI, "center");
+  text(state.open ? "Open network" : "Needs a password", 120, 46, "11px sans-serif", state.open ? HOME : MUTED, "center");
+  rr(16, 62, 208, 28, 8, CARD, ACCENT);
+  text(clip(state.show ? state.pass : "*".repeat(state.pass.length), 16), 26, 68, "16px sans-serif", TEXT);
+  footer("[TAB] Show", "[OK] Join", "[ESC] Back");
+}
+function drawJoin() {
+  text(clip(state.ssid, 20), 120, 48, "16px sans-serif", TEXT, "center");
+  text(state.joinMsg, 120, 78, "13px sans-serif", state.joinFail ? NEWC : MUTED, "center");
+  footer(state.joinFail ? "[ESC] Back" : "please wait", "", "");
+}
+function drawIcon(kind, cx, cy, sc, color) {
+  g.save();
+  g.translate(cx, cy);
+  g.scale(sc, sc);
+  g.strokeStyle = color;
+  g.fillStyle = color;
+  g.lineWidth = 1.6;
+  g.lineJoin = "round";
+  g.lineCap = "round";
+  if (kind === "devices") {
+    const s = 7, g0 = 4;
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 2; c++) {
+      const x = -s - g0 / 2 + c * (s + g0);
+      const y = -s - g0 / 2 + r * (s + g0);
+      g.beginPath();
+      g.roundRect(x, y, s, s, 1.6);
+      g.fill();
+    }
+  } else if (kind === "wifi") {
+    [10, 6.5, 3].forEach(r => {
+      g.beginPath();
+      g.arc(0, 6, r, -Math.PI * 0.78, -Math.PI * 0.22);
+      g.stroke();
+    });
+    g.beginPath();
+    g.arc(0, 6, 1.3, 0, Math.PI * 2);
+    g.fill();
+  } else if (kind === "saved") {
+    g.beginPath();
+    g.moveTo(0, -9);
+    g.lineTo(8, 8);
+    g.lineTo(-8, 8);
+    g.closePath();
+    g.stroke();
+    g.beginPath();
+    g.moveTo(0, -2);
+    g.lineTo(0, 3);
+    g.stroke();
+    g.beginPath();
+    g.arc(0, 6, 0.9, 0, Math.PI * 2);
+    g.fill();
+  } else if (kind === "log") {
+    g.beginPath();
+    g.roundRect(-11, -11, 22, 22, 3);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(-5, -4); g.lineTo(6, -4);
+    g.moveTo(-5, 1); g.lineTo(6, 1);
+    g.moveTo(-5, 6); g.lineTo(3, 6);
+    g.stroke();
+  } else if (kind === "sound") {
+    g.beginPath();
+    g.moveTo(-8, -3);
+    g.lineTo(-3, -3);
+    g.lineTo(2, -8);
+    g.lineTo(2, 8);
+    g.lineTo(-3, 3);
+    g.lineTo(-8, 3);
+    g.closePath();
+    g.stroke();
+    if (state.sound) {
+      g.beginPath();
+      g.arc(4, 0, 5, -0.7, 0.7);
+      g.stroke();
+      g.beginPath();
+      g.arc(4, 0, 9, -0.7, 0.7);
+      g.stroke();
+    } else {
+      g.beginPath();
+      g.moveTo(-9, -9);
+      g.lineTo(9, 9);
+      g.stroke();
+    }
+  } else if (kind === "remote") {
+    [[-11, -11], [3, -11], [-11, 3]].forEach(([x, y]) => {
+      g.strokeRect(x, y, 8, 8);
+      g.fillRect(x + 3, y + 3, 2, 2);
+    });
+    g.fillRect(4, 4, 3, 3);
+    g.fillRect(9, 9, 2, 2);
+    g.fillRect(4, 9, 2, 2);
+    g.fillRect(9, 4, 2, 2);
+  } else if (kind === "sleep") {
+    g.beginPath();
+    g.roundRect(-12, -8, 24, 16, 2);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(-4, 8);
+    g.lineTo(-4, 11);
+    g.moveTo(4, 8);
+    g.lineTo(4, 11);
+    g.moveTo(-6, 11);
+    g.lineTo(6, 11);
+    g.stroke();
+  } else if (kind === "alert") {
+    g.beginPath();
+    g.moveTo(0, -12);
+    g.lineTo(11, 10);
+    g.lineTo(-11, 10);
+    g.closePath();
+    g.stroke();
+    g.beginPath();
+    g.moveTo(0, -4); g.lineTo(0, 3);
+    g.stroke();
+    g.beginPath();
+    g.arc(0, 6.5, 1.1, 0, Math.PI * 2);
+    g.fill();
+  } else {
+    g.beginPath();
+    g.roundRect(-11, -11, 22, 22, 3);
+    g.stroke();
+    g.font = "700 16px Segoe UI";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText("?", 0, 1);
+  }
+  g.restore();
+}
+function drawMenu() {
+  state.focus += (state.menu - state.focus) * 0.34;
+  text(clip(netLabel(state.liveSsid || state.ssid) || "RADAR", 12), 8, 3, "12px sans-serif", MUTED);
+  text(sweepMark(), 232, 3, "12px sans-serif", ACCENT, "right");
+  if (state.menu >= MENU.length) state.menu = 0;
+  MENU.forEach((it, i) => {
+    const dist = i - state.focus;
+    if (Math.abs(dist) > 2.15) return;
+    const sc = 1 - Math.min(0.38, Math.abs(dist) * 0.24);
+    const cx = 120 + dist * 78;
+    const w = 62 * sc;
+    const h = 62 * sc;
+    const x = cx - w / 2;
+    const y = 22 + (1 - sc) * 10;
+    const on = Math.abs(dist) < 0.45;
+    if (on) rr(x - 3, y - 3, w + 6, h + 6, 11, "rgba(0,255,156,.12)");
+    rr(x, y, w, h, 8, on ? "#10281c" : "#121820", on ? ACCENT : "#243044");
+    if (on) {
+      g.lineWidth = 2;
+      g.strokeStyle = ACCENT;
+      g.beginPath();
+      g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, 7.5);
+      g.stroke();
+    }
+    drawIcon(it[0], cx, y + h * 0.48, sc, on ? ACCENT : MUTED);
+  });
+  let label = MENU[state.menu] ? MENU[state.menu][1] : "";
+  if (MENU[state.menu] && MENU[state.menu][0] === "sound") label = state.sound ? "> Audio ON" : "> Audio OFF";
+  else if (MENU[state.menu] && MENU[state.menu][0] === "remote") label = state.remoteOn ? "> Remote watch ON" : "> Remote watch OFF";
+  else if (label) label = "> " + label;
+  text(label, 120, 96, "15px sans-serif", ACCENT, "center");
+  const id = MENU[state.menu] ? MENU[state.menu][0] : "";
+  const okHint = id === "sound" ? "[OK] Toggle" : (id === "sleep" ? "[OK] Rest" : "[OK] Open");
+  footer("[< >] Move", okHint, "[R] Rest");
+}
+function drawCards(list, head, empty1, empty2, foot, right) {
+  text(head, 8, 3, "13px sans-serif", ACCENT);
+  text(right || clock(), 232, 3, "12px sans-serif", TEXT, "right");
+  if (!list.length) {
+    text(empty1, 120, 58, "15px sans-serif", TEXT, "center");
+    text(empty2, 120, 80, "12px sans-serif", MUTED, "center");
+  } else {
+    if (state.dsel >= list.length) state.dsel = 0;
+    const top = Math.max(0, state.dsel - 3);
+    list.forEach((d, i) => {
+      const y = 20 + (i - top) * 24;
+      if (y < 18 || y > 114) return;
+      const named = !!d.name;
+      rr(4, y, 232, 22, 5, named ? "#10281c" : CARD, i === state.dsel ? ACCENT : (named ? "#1f8f62" : BORDER));
+      const tag = d.lastOne ? "Last" : (d.fresh ? "New" : "");
+      text(clip(titleOf(d), tag ? 11 : 16), 10, y + 4, "13px sans-serif", named ? ACCENT : (d.fresh ? NEWC : TEXT));
+      if (tag) text(tag, 118, y + 5, "11px sans-serif", NEWC);
+      const extra = (d.ip || "").split(".").slice(-1)[0];
+      if (extra) text("." + extra, 156, y + 5, "11px sans-serif", (d.fresh || d.lastOne) ? NEWC : MUTED);
+      text(d.home ? "Online" : "Offline", 228, y + 5, "11px sans-serif", d.home ? HOME : MUTED, "right");
+    });
+  }
+  footer(foot[0], foot[1], foot[2]);
+}
+function drawDevices() {
+  const list = wifiShown();
+  const empty2 = state.ssid || "no link";
+  drawCards(list, "Wi-Fi", state.sweeping ? "Sweeping Wi-Fi" : "No answers yet", empty2,
+    ["[OK] Name", "[S] Refresh", "[ESC] Menu"], sweepMark());
+}
+function drawSaved() {
+  text(clip(netLabel(state.liveSsid || state.ssid) || "Alerts", 12), 8, 4, "14px sans-serif", TEXT);
+  text(state.alertsOn ? "All alerts ON" : "All alerts OFF", 232, 5, "11px sans-serif", state.alertsOn ? HOME : NEWC, "right");
+  const list = state.saved;
+  if (!list.length) {
+    text("Nothing here yet", 120, 52, "16px sans-serif", TEXT, "center");
+    text("Name a device in Devices", 120, 76, "12px sans-serif", MUTED, "center");
+    text("Then OK here = ALERT on or off", 120, 94, "12px sans-serif", MUTED, "center");
+  } else {
+    if (state.dsel >= list.length) state.dsel = 0;
+    const top = Math.max(0, state.dsel - 3);
+    list.forEach((d, i) => {
+      const y = 26 + (i - top) * 22;
+      if (y < 24 || y > 112) return;
+      rr(4, y, 232, 20, 6, CARD, i === state.dsel ? ACCENT : BORDER);
+      const live = state.devices.find(x => x.mac === d.mac);
+      const here = !!(live && live.home);
+      const on = !!(+d.alarm);
+      text(clip(d.name || d.guess || d.mac, 8), 8, y + 3, "12px sans-serif", TEXT);
+      text(here ? "Connected" : "Disconnected", 158, y + 4, "10px sans-serif", here ? HOME : MUTED, "right");
+      text(on ? "ALERT" : "ALERT OFF", 226, y + 4, "11px sans-serif", on ? NEWC : MUTED, "right");
+    });
+  }
+  footer("[OK] Alert", "[A] All", "[ESC] Menu");
+}
+function drawLog() {
+  const ssid = netLabel(state.liveSsid || state.ssid) || "No network";
+  text("Log " + clip(ssid, 14), 8, 4, "15px sans-serif", TEXT);
+  const via = state.logVia === "new" ? "New only" : "All";
+  text(via, 232, 4, "12px sans-serif", state.logVia === "new" ? NEWC : MUTED, "right");
+  if (state.logConfirm) {
+    text("Clear this log?", 120, 46, "16px sans-serif", TEXT, "center");
+    text(clip(ssid, 18), 120, 70, "14px sans-serif", NEWC, "center");
+    text("Only this network", 120, 90, "12px sans-serif", MUTED, "center");
+    footer("[OK] Yes", "", "[ESC] No");
+    return;
+  }
+  const rows = logRows();
+  if (!rows.length) {
+    text(state.logVia === "new" ? "No new devices" : "Nothing yet", 120, 52, "16px sans-serif", TEXT, "center");
+    text(state.logVia === "new" ? "Never-seen devices land here" : "Arrivals land here with the time", 120, 76, "12px sans-serif", MUTED, "center");
+  } else {
+    if (state.dsel >= rows.length) state.dsel = 0;
+    const top = Math.max(0, state.dsel - 3);
+    rows.forEach((L, i) => {
+      const y = 24 + (i - top) * 22;
+      if (y < 22 || y > 96) return;
+      const fresh = !!L.new;
+      rr(4, y, 232, 20, 6, fresh ? "#2a1c00" : CARD, i === state.dsel ? ACCENT : (fresh ? NEWC : BORDER));
+      text(dayMark(L.epoch), 8, y + 3, "12px sans-serif", MUTED);
+      const bad = L.kind === "out";
+      text(fresh ? "NEW" : kindLabel(L.kind), 52, y + 3, "12px sans-serif", fresh ? NEWC : (bad ? NEWC : HOME));
+      text(clip(eventName(L), 16), 100, y + 3, "12px sans-serif", fresh ? NEWC : TEXT);
+    });
+  }
+  footer(state.logVia === "new" ? "[N] All" : "[N] New only", "[DEL] Clear", "[ESC] Menu");
+}
+function drawRemote() {
+  const rows = state.remoteQr || [];
+  const live = state.remoteOn && state.remoteStatus === "Online" && rows.length;
+  if (!state.remoteOn || live) state.remoteBarAt = 0;
+  if (live) {
+    const n = rows.length + 4;
+    const cell = Math.max(1, Math.floor(114 / n));
+    const size = n * cell;
+    const x0 = 3, y0 = 2;
+    g.fillStyle = "#fff";
+    g.fillRect(x0, y0, size, size);
+    g.fillStyle = "#000";
+    rows.forEach((row, r) => {
+      for (let col = 0; col < row.length; col++) {
+        if (row[col] === "1") g.fillRect(x0 + (col + 2) * cell, y0 + (r + 2) * cell, cell, cell);
+      }
+    });
+    const tx = x0 + size + 6;
+    const cx = tx + (238 - tx) / 2;
+    text("WATCHING", cx, 4, "13px sans-serif", ACCENT, "center");
+    text("1 Scan with phone", cx, 24, "11px sans-serif", TEXT, "center");
+    text("2 Open anywhere", cx, 38, "11px sans-serif", TEXT, "center");
+    const host = (state.remoteLink || "").replace(/^https?:\/\//, "").split("/")[0];
+    text(clip(host, 26), cx, 54, "9px sans-serif", HOME, "center");
+    const n2 = state.pushCount || 0;
+    text(n2 ? (n2 + (n2 === 1 ? " phone alerted" : " phones alerted")) : "Works on mobile data", cx, 68, "10px sans-serif", n2 ? HOME : MUTED, "center");
+    rr(tx + 4, 78, 238 - tx - 8, 22, 6, "#10281c", ACCENT);
+    text("[R] Rest mode", cx, 83, "11px sans-serif", ACCENT, "center");
+    text("No beep. Use phone", cx, 106, "10px sans-serif", MUTED, "center");
+    g.fillStyle = BG; g.fillRect(tx - 2, 116, 240 - tx + 2, 19);
+    text(state.testMsg || "[OK] Off [TAB] Key", cx, 121, "10px sans-serif", state.testMsg ? HOME : MUTED, "center");
+    return;
+  }
+  text("Remote watch", 8, 3, "14px sans-serif", ACCENT);
+  text(state.remoteOn ? "ON" : "OFF", 232, 3, "12px sans-serif", state.remoteOn ? HOME : MUTED, "right");
+  if (state.remoteOn) {
+    const steps = {
+      Downloading: ["Getting the tunnel", "Only the first time (~20 MB)"],
+      Starting: ["Opening a private link", "Up to 30 seconds"],
+      Checking: ["Testing it from outside", "So the QR really works"],
+      Reconnecting: ["Link dropped", "Opening a new one"],
+      "No tunnel": ["Could not open the link", "Is this PC online? Retrying"],
+      "Not reachable": ["Link did not answer", "Retrying"],
+      "Download failed": ["Download failed", "Check Internet. Retrying"],
+      "Could not start": ["Tunnel would not start", "Retrying"]
+    }[state.remoteStatus] || [state.remoteStatus, ""];
+    const goal = { Downloading: 30, Starting: 60, Checking: 88, Reconnecting: 40 }[state.remoteStatus];
+    const bad = goal === undefined;
+    if (!bad) {
+      if (!state.remoteBarAt) { state.remoteBarAt = Date.now(); state.remoteBar = 0; }
+      const creep = Math.min(goal, (state.remoteBar || 0) + 0.35);
+      state.remoteBar = Math.max(creep, Math.min(goal - 12, (Date.now() - state.remoteBarAt) / 400));
+    }
+    text(steps[0], 120, 34, "14px sans-serif", bad ? NEWC : TEXT, "center");
+    rr(30, 58, 180, 10, 5, CARD, BORDER);
+    const bw = bad ? 180 : Math.round(180 * Math.min(100, state.remoteBar || 0) / 100);
+    if (bw > 10) rr(30, 58, bw, 10, 5, bad ? NEWC : ACCENT);
+    text(steps[1], 120, 80, "12px sans-serif", MUTED, "center");
+    footer("[OK] Off", "", "[ESC] Menu");
+  } else {
+    text("Use this radar from your phone,", 120, 30, "12px sans-serif", TEXT, "center");
+    text("wherever you are.", 120, 46, "12px sans-serif", TEXT, "center");
+    text("Alerts reach you even when", 120, 68, "12px sans-serif", MUTED, "center");
+    text("the phone screen is off.", 120, 84, "12px sans-serif", MUTED, "center");
+    footer("[OK] Turn on", "", "[ESC] Menu");
+  }
+}
+function drawKnight(cx, cy, s, color) {
+  const X = (x) => cx + x * s;
+  const Y = (y) => cy + y * s;
+  const pts = [
+    [-5.08, -26], [-1.08, -24.15], [0.46, -24.15], [1.69, -23.54], [4.46, -23.23],
+    [10.92, -21.38], [14.31, -19.23], [16.46, -17.08], [18, -14.31], [18.31, -12.15],
+    [16.77, -12.77], [16.15, -12.46], [18.92, -9.69], [18.92, -5.38], [18.31, -2.62],
+    [17.69, 5.69], [15.54, 4.46], [15.23, 4.77], [17.38, 7.85], [17.38, 19.54],
+    [17.69, 20.77], [14.62, 19.54], [13.38, 19.54], [11.85, 20.46], [11.85, 22.92],
+    [13.38, 26], [-9.69, 26], [-13.38, 19.85], [-13.38, 17.69], [-11.85, 14.31],
+    [-8.77, 10.62], [-0.46, 2.31], [2.31, -3.23], [2, -4.46], [-0.15, -1.69],
+    [-3.54, 0.15], [-8.77, -0.15], [-10.92, 0.46], [-13.69, 2], [-15.54, 1.38],
+    [-16.77, 0.15], [-18.62, -3.23], [-18.92, -4.46], [-18.62, -6.31], [-14.92, -8.15],
+    [-11.85, -11.85], [-9.38, -17.08], [-7.54, -18.92], [-3.54, -21.08], [-5.08, -25.69]
+  ];
+  g.fillStyle = color;
+  g.beginPath();
+  g.moveTo(X(pts[0][0]), Y(pts[0][1]));
+  for (let i = 1; i < pts.length; i++) g.lineTo(X(pts[i][0]), Y(pts[i][1]));
+  g.closePath();
+  g.fill();
+}
+function drawAuthor() {
+  text("Author", 10, 6, "15px sans-serif", ACCENT);
+  g.fillStyle = BORDER;
+  g.fillRect(8, 27, 224, 1);
+  drawKnight(44, 74, 1.35, ACCENT);
+  text("@Metamovidas", 100, 40, "15px sans-serif", TEXT);
+  text("github.com/Katiuxa", 100, 62, "11px sans-serif", "#5dffb0");
+  text("More projects", 100, 80, "11px sans-serif", MUTED);
+  text("Meta TV", 100, 94, "15px sans-serif", ACCENT);
+  footer("[OK] Start", (state.help + 1) + " / " + HELP.length, "[ESC] Menu");
+}
+function drawHelp() {
+  const p = HELP[state.help] || HELP[0];
+  if (p[0] === "author") {
+    drawAuthor();
+    return;
+  }
+  drawIcon(p[0], 18, 14, 0.62, ACCENT);
+  text(p[1], 34, 6, "15px sans-serif", ACCENT);
+  g.fillStyle = BORDER;
+  g.fillRect(8, 27, 224, 1);
+  text(p[2], 10, 34, "13px sans-serif", TEXT);
+  text(p[3], 10, 52, "13px sans-serif", TEXT);
+  text(p[4], 10, 70, "13px sans-serif", TEXT);
+  text(p[5], 10, 94, "13px sans-serif", NEWC);
+  const last = state.help === HELP.length - 1;
+  footer(last ? "[OK] Start" : "[OK] Next", (state.help + 1) + " / " + HELP.length, "[ESC] Menu");
+}
+function currentDetail() {
+  const list = wifiShown();
+  return list[state.dsel] || null;
+}
+function drawRename() {
+  const d = currentDetail();
+  text("Name & data", 120, 4, "14px sans-serif", ACCENT, "center");
+  if (!d) {
+    footer("", "", "[ESC] Back");
+    return;
+  }
+  const st = !d.home ? "Disconnected" : (d.fresh ? "New" : "Connected");
+  text(st, 120, 20, "12px sans-serif", d.fresh ? NEWC : (d.home ? HOME : MUTED), "center");
+  text(d.mac || "", 120, 36, "12px sans-serif", TEXT, "center");
+  text(d.ip || "no IP", 120, 52, "13px sans-serif", WIFI, "center");
+  rr(16, 70, 208, 24, 6, CARD, ACCENT);
+  text(clip(state.pass || "type a name", 18), 26, 75, "14px sans-serif", state.pass ? TEXT : MUTED);
+  footer("[OK] Save", "[DEL] Clear", "[ESC] Back");
+}
+function drawSleepInfo() {
+  const left = Math.max(0, Math.ceil((state.sleepAt - Date.now()) / 1000));
+  if (!left) {
+    state.screen = "sleep";
+    state.popup = null;
+    stopSiren();
+    return drawSleep();
+  }
+  const fromRemote = state.sleepBack === "remote";
+  drawIcon("sleep", 18, 14, 0.62, ACCENT);
+  text(fromRemote ? "Quiet rest" : "Rest mode", 34, 6, "15px sans-serif", ACCENT);
+  g.fillStyle = BORDER;
+  g.fillRect(8, 27, 224, 1);
+  text("The screen turns off,", 10, 34, "13px sans-serif", TEXT);
+  text("to use less battery.", 10, 52, "13px sans-serif", TEXT);
+  const lines = fromRemote
+    ? ["This one stays quiet.", "Alerts go to the phone."]
+    : state.sound
+      ? ["A small notice pops up.", "Sound still beeps."]
+      : ["A small notice pops up.", "Sound is OFF."];
+  const col = fromRemote || !state.sound ? NEWC : TEXT;
+  text(lines[0], 10, 70, "13px sans-serif", col);
+  text(lines[1], 10, 88, "13px sans-serif", col);
+  footer("[OK] Now", "Dark in " + left, "[ESC] Cancel");
+}
+function drawSleep() {
+  g.fillStyle = "#000";
+  g.fillRect(0, 0, 240, 135);
+}
+function drawPopup() {
+  if (state.screen === "sleep" && state.sleepBack === "remote") return;
+  if (!state.popup) return;
+  if (state.screen === "sleep") {
+    if (!state.popup.sticky && Date.now() > state.popup.until) {
+      state.popup = null;
+      stopSiren();
+      return;
+    }
+    const p = state.popup;
+    const y = 64;
+    const edge = p.fresh ? NEWC : (p.arrived ? HOME : NEWC);
+    rr(6, y, 228, 50, 8, CARD, edge);
+    text(p.fresh ? "NEW DEVICE" : (p.arrived ? "CONNECTED" : "DISCONNECTED"), 16, y + 4, "10px sans-serif", edge);
+    text(hm(p.epoch), 222, y + 4, "10px sans-serif", MUTED, "right");
+    text(clip(p.name, 16), 16, y + 18, "14px sans-serif", TEXT);
+    text("[OK] Close", 222, y + 34, "10px sans-serif", ACCENT, "right");
+    return;
+  }
+  if (!state.popup.sticky && Date.now() > state.popup.until) {
+    state.popup = null;
+    stopSiren();
+    return;
+  }
+  g.fillStyle = "rgba(0,0,0,.92)";
+  g.fillRect(0, 0, 240, 135);
+  if (state.popup.fresh) {
+    text("NEW DEVICE", 120, 14, "16px sans-serif", NEWC, "center");
+    text("Not seen last time", 120, 38, "13px sans-serif", MUTED, "center");
+    text(clip(state.popup.name, 16), 120, 62, "20px sans-serif", TEXT, "center");
+  } else {
+    text(state.popup.arrived ? "Connected" : "Disconnected", 120, 18, "13px sans-serif", state.popup.arrived ? HOME : NEWC, "center");
+    text(clip(state.popup.name, 14), 120, 48, "22px sans-serif", TEXT, "center");
+  }
+  text(hm(state.popup.epoch), 120, 82, "16px sans-serif", MUTED, "center");
+  if (!state.sound) text("Sound is OFF", 120, 100, "12px sans-serif", NEWC, "center");
+  footer("[OK] Close", "", "");
+}
+
+function frame() {
+  const st = document.getElementById("status");
+  const n = state.devices.filter(d => d.home).length;
+  if (st) st.textContent = [state.screen, state.liveSsid || "", n, state.radios, sweepMark()].join("|");
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, c.width, c.height);
+  g.setTransform(S, 0, 0, S, 0, 0);
+  g.fillStyle = BG; g.fillRect(0, 0, 240, 135);
+  if (!state.online && state.screen === "list" && !state.aps.length) {
+    text("Open the live server", 120, 58, "14px sans-serif", TEXT, "center");
+    text("Abrir META RADAR.bat", 120, 80, "12px sans-serif", MUTED, "center");
+    return;
+  }
+  const map = {
+    list: drawList, pass: drawPass, join: drawJoin, menu: drawMenu,
+    devices: drawDevices, saved: drawSaved, log: drawLog,
+    help: drawHelp, rename: drawRename, sleep: drawSleep, sleepinfo: drawSleepInfo,
+    remote: drawRemote, netname: drawNetName
+  };
+  (map[state.screen] || drawMenu)();
+  paintSweep();
+  if (state.screen !== "sleep" && state.screen !== "remote") {
+    g.fillStyle = "rgba(0,255,106,0.035)";
+    for (let y = 0; y < 135; y += 2) g.fillRect(0, y, 240, 1);
+  }
+  drawPopup();
+}
+
+function applyRemote(j) {
+  state.online = true;
+  state.liveSsid = j.ssid || "";
+  state.aps = j.aps || [];
+  state.scanning = !!j.scanning_aps && !state.aps.length;
+  if (j.sweeping && !state.sweeping) state.sweepFlash = Date.now();
+  if (!j.sweeping) state.sweepFlash = 0;
+  state.sweeping = !!j.sweeping;
+  state.refreshing = !!j.refreshing;
+  state.radios = j.radios || "wifi";
+  state.sweepAt = j.sweep_at || 0;
+  state.alertsOn = j.alerts_on !== false;
+  state.netNames = j.net_names || {};
+  if (j.watching && j.ssid && !state.link) {
+    state.link = true;
+    state.ssid = j.ssid;
+    if (state.screen === "list") state.screen = "menu";
+  }
+  state.pushCount = j.push_count || 0;
+  state.remoteOn = !!j.remote_on;
+  state.remoteStatus = j.remote_status || "Off";
+  state.remoteLink = j.remote_link || "";
+  state.remoteQr = j.remote_qr || [];
+  if (typeof j.sound === "boolean") state.sound = j.sound;
+  state.devices = (j.devices || []).map(d => ({ ...d, kind: "wifi", name: d.name || "" }));
+  state.saved = (j.saved || []).filter(d => d.kind !== "ble");
+  state.diary = j.diary || [];
+  if (state.link) state.ssid = j.ssid || state.ssid;
+  const flash = j.flash;
+  const nid = flash && (flash.nid || flash.epoch);
+    if (flash && nid && nid !== state.flashSeen) {
+    state.flashSeen = nid;
+    const age = Date.now() / 1000 - (flash.epoch || 0);
+    const quiet = state.screen === "sleep" && state.sleepBack === "remote";
+    const dark = state.screen === "sleep";
+    if (!(age > 30) && dark && !quiet) {
+      const persist = !!flash.persist;
+      state.popup = {
+        name: flash.name || "Device",
+        arrived: !!flash.arrived,
+        fresh: !!flash.new,
+        epoch: flash.epoch,
+        nid: nid,
+        sticky: persist,
+        until: Date.now() + (persist ? 86400000 : 8000)
+      };
+      if (state.sound) {
+        if (persist) startSiren();
+        else beepFive();
+      }
+    } else if (!(age > 30) && !dark) {
+      const persist = !!flash.persist;
+      state.popup = {
+        name: flash.name || "Device",
+        arrived: !!flash.arrived,
+        fresh: !!flash.new,
+        epoch: flash.epoch,
+        nid: nid,
+        sticky: persist,
+        until: Date.now() + (persist ? 86400000 : 8000)
+      };
+      if (persist) startSiren();
+    }
+  }
+}
+async function pull() {
+  try {
+    const r = await fetch("/api/state", { cache: "no-store" });
+    applyRemote(await r.json());
+  } catch (e) {
+    state.online = false;
+    state.scanning = false;
+  }
+}
+let audioCtx = null;
+let sirenTimer = 0;
+function getAudio() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  if (!audioCtx) audioCtx = new Ctx();
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  return audioCtx;
+}
+function beepFive() {
+  if (!state.sound) return;
+  const ctx = getAudio();
+  if (!ctx) return;
+  for (let i = 0; i < 5; i++) {
+    const o = ctx.createOscillator();
+    const v = ctx.createGain();
+    o.type = "square";
+    o.frequency.value = 1760;
+    o.connect(v); v.connect(ctx.destination);
+    const t = ctx.currentTime + i * 0.16;
+    v.gain.setValueAtTime(0.08, t);
+    v.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+    o.start(t); o.stop(t + 0.11);
+  }
+}
+function startSiren() {
+  stopSiren();
+  if (!state.sound) return;
+  beepFive();
+  sirenTimer = setInterval(beepFive, 1500);
+}
+function stopSiren() {
+  if (sirenTimer) { clearInterval(sirenTimer); sirenTimer = 0; }
+  if (audioCtx) {
+    try { audioCtx.close(); } catch (e) {}
+    audioCtx = null;
+  }
+}
+function dismissAlert() {
+  const nid = state.popup && state.popup.nid;
+  state.popup = null;
+  stopSiren();
+  post("/api/flash/ack", { nid: nid || 0 });
+}
+function setSound(on) {
+  state.sound = !!on;
+  post("/api/sound", { on: state.sound });
+  if (!state.sound) stopSiren();
+  else if (state.popup) startSiren();
+}
+function post(url, body) {
+  return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+}
+function choose() {
+  const ap = state.aps[state.sel];
+  if (!ap) return;
+  state.ssid = ap.ssid;
+  state.open = !!ap.open;
+  if (ap.connected || ap.saved || ap.open) { state.pass = ""; startJoin(); return; }
+  state.pass = "";
+  state.show = false;
+  state.screen = "pass";
+}
+async function startJoin() {
+  state.joinFail = false;
+  state.joinMsg = "Connecting";
+  state.screen = "join";
+  try {
+    const r = await post("/api/join", { ssid: state.ssid, pass: state.pass });
+    const j = await r.json();
+    if (!j.ok) { state.joinFail = true; state.joinMsg = j.error || "Could not join"; return; }
+    state.link = true;
+    state.menu = 0;
+    state.screen = "menu";
+  } catch (e) {
+    state.joinFail = true;
+    state.joinMsg = "No server";
+  }
+}
+function openRename(d, kind, back) {
+  state.pass = d.name || "";
+  state.renameKind = kind;
+  state.renameBack = back;
+  state.screen = "rename";
+}
+function goMenu() { state.screen = "menu"; state.dsel = 0; }
+function goSleep() {
+  state.sleepBack = state.screen === "remote" ? "remote" : "menu";
+  state.sleepAt = Date.now() + 6000;
+  state.screen = "sleepinfo";
+}
+function onKey(raw) {
+  const k = (!typing() && typeof raw === "string" && raw.length === 1) ? raw.toLowerCase() : raw;
+  const popupUp = state.popup && (state.popup.sticky || Date.now() < state.popup.until);
+  if (!typing() && k === "s" && state.screen !== "list") {
+    state.refreshing = true;
+    post("/api/sweep");
+    return;
+  }
+  if (popupUp) {
+    if (k !== "enter") return;
+    dismissAlert();
+    return;
+  }
+  if (state.screen === "sleepinfo") {
+    if (k === "esc") state.screen = state.sleepBack || "menu";
+    else if (k === "enter") {
+      state.screen = "sleep";
+      state.popup = null;
+      stopSiren();
+    }
+    return;
+  }
+  if (state.screen === "sleep") {
+    if (k === "m") { setSound(!state.sound); return; }
+    state.screen = state.sleepBack || "menu";
+    return;
+  }
+  if (state.screen === "log" && !state.logConfirm) {
+    const pick = { n: "new" }[k.length === 1 ? k.toLowerCase() : k];
+    if (pick) {
+      state.logVia = state.logVia === pick ? "all" : pick;
+      state.dsel = 0;
+      return;
+    }
+    if (k === "d") { state.logVia = "all"; state.dsel = 0; return; }
+    if (k === "s") { post("/api/sweep"); return; }
+  }
+  if (!typing()) {
+    if (k === "h") { state.help = 0; state.screen = "help"; return; }
+    if (k === "d") { state.dsel = 0; state.logVia = "all"; state.screen = "log"; return; }
+    if (k === "r") { goSleep(); return; }
+    if (k === "w") { state.screen = "list"; post("/api/scan"); return; }
+    if (k === "m") { setSound(!state.sound); return; }
+  }
+  if (state.screen === "netname") {
+    if (k === "esc") { state.screen = "list"; return; }
+    if (k === "enter") {
+      const name = state.pass.trim();
+      if (name) state.netNames[state.netEdit] = name; else delete state.netNames[state.netEdit];
+      post("/api/netname", { ssid: state.netEdit, name });
+      state.screen = "list";
+      return;
+    }
+    if (k === "del") state.pass = state.pass.slice(0, -1);
+    else if (/^[a-z0-9 _-]$/i.test(k) && state.pass.length < 16) state.pass += k;
+    return;
+  }
+  if (state.screen === "list") {
+    const n = state.aps.length;
+    if ((k === "n" || k === "N") && state.aps[state.sel]) {
+      state.netEdit = state.aps[state.sel].ssid;
+      state.pass = state.netNames[state.netEdit] || "";
+      state.screen = "netname";
+      return;
+    }
+    if (k === "up" && n) state.sel = (state.sel - 1 + n) % n;
+    if (k === "down" && n) state.sel = (state.sel + 1) % n;
+    if (k === "enter") choose();
+    if (k === "s") post("/api/scan");
+    if (k === "esc" && state.link) goMenu();
+    return;
+  }
+  if (state.screen === "pass") {
+    if (k === "esc") { state.screen = "list"; return; }
+    if (k === "tab") { state.show = !state.show; return; }
+    if (k === "enter") { startJoin(); return; }
+    if (k === "del") state.pass = state.pass.slice(0, -1);
+    else if (k.length === 1 && state.pass.length < 32) state.pass += k;
+    return;
+  }
+  if (state.screen === "join") {
+    if (k === "esc" && state.joinFail) state.screen = "pass";
+    return;
+  }
+  if (state.screen === "menu") {
+    const n = MENU.length;
+    if (k === "up" || k === "left" || k === ",") state.menu = (state.menu - 1 + n) % n;
+    if (k === "down" || k === "right" || k === "/") state.menu = (state.menu + 1) % n;
+    if (k === "enter") {
+      const id = MENU[state.menu][0];
+      if (id === "sound") { setSound(!state.sound); return; }
+      if (id === "sleep") { goSleep(); return; }
+      state.dsel = 0;
+      state.screen = id;
+    }
+    if (k === "s") post("/api/sweep");
+    if (k === "esc") state.screen = "list";
+    return;
+  }
+  if (state.screen === "devices") {
+    const list = wifiShown();
+    if (k === "up" && list.length) state.dsel = (state.dsel - 1 + list.length) % list.length;
+    if (k === "down" && list.length) state.dsel = (state.dsel + 1) % list.length;
+    if (k === "enter" && list[state.dsel]) openRename(list[state.dsel], "wifi", "devices");
+    if (k === "s") post("/api/sweep");
+    if (k === "esc") goMenu();
+    return;
+  }
+  if (state.screen === "saved") {
+    if (k === "a" || k === "A") {
+      state.alertsOn = !state.alertsOn;
+      post("/api/alerts", { on: state.alertsOn });
+      return;
+    }
+    const n = state.saved.length;
+    if (k === "up" && n) state.dsel = (state.dsel - 1 + n) % n;
+    if (k === "down" && n) state.dsel = (state.dsel + 1) % n;
+    if (k === "enter" && state.saved[state.dsel]) {
+      const d = state.saved[state.dsel];
+      d.alarm = d.alarm ? 0 : 1;
+      post("/api/alarm", { mac: d.mac });
+    }
+    if (k === "esc") goMenu();
+    return;
+  }
+  if (state.screen === "log") {
+    if (state.logConfirm) {
+      if (k === "enter") {
+        state.logConfirm = false;
+        state.diary = [];
+        state.dsel = 0;
+        post("/api/log/clear");
+      } else if (k === "esc") state.logConfirm = false;
+      return;
+    }
+    const n = logRows().length;
+    if (k === "up" && n) state.dsel = (state.dsel - 1 + n) % n;
+    if (k === "down" && n) state.dsel = (state.dsel + 1) % n;
+    if (["left", "right", ",", "/"].includes(k)) { state.logVia = state.logVia === "new" ? "all" : "new"; state.dsel = 0; }
+    if (k === "del") { state.logConfirm = true; return; }
+    if (k === "esc") goMenu();
+    return;
+  }
+  if (state.screen === "remote") {
+    if (k === "esc") { goMenu(); return; }
+    if (k === "enter") {
+      const on = !state.remoteOn;
+      state.remoteOn = on;
+      state.remoteStatus = on ? "Starting" : "Off";
+      state.testMsg = "";
+      post("/api/remote", { on });
+      return;
+    }
+    if (k === "tab" && state.remoteOn) {
+      state.testMsg = "New key. Scan again";
+      post("/api/remote/new");
+      setTimeout(() => { state.testMsg = ""; }, 4000);
+    }
+    return;
+  }
+  if (state.screen === "help") {
+    if (k === "esc") goMenu();
+    if (["left", "up", ",", ";"].includes(k) && state.help > 0) state.help--;
+    if (["right", "down", "/", "."].includes(k) && state.help < HELP.length - 1) state.help++;
+    if (k === "enter") state.help = (state.help + 1) % HELP.length;
+    return;
+  }
+  if (state.screen === "rename") {
+    if (k === "esc") { state.screen = state.renameBack; return; }
+    if (k === "enter") {
+      const d = currentDetail();
+      if (d) {
+        d.name = state.pass.trim();
+        d.fresh = false;
+        post("/api/name", { mac: d.mac, name: d.name, kind: state.renameKind });
+      }
+      state.screen = state.renameBack;
+      return;
+    }
+    if (k === "del") state.pass = state.pass.slice(0, -1);
+    else if (/^[a-z0-9 _-]$/i.test(k) && state.pass.length < 18) state.pass += k;
+  }
+}
+
+document.getElementById("keys").onclick = (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  onKey(b.dataset.k);
+  b.blur();
+};
+addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const map = {
+    ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+    Enter: "enter", Escape: "esc", Backspace: "del", Tab: "tab"
+  };
+  const key = map[e.key] || (e.key.length === 1 ? e.key : "");
+  if (!key) return;
+  e.preventDefault();
+  onKey(key);
+});
+
+state.online = true;
+pull();
+setInterval(frame, 70);
+setInterval(pull, 1000);
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+.pio
+.vscode
+__pycache__/
+*.bin
+*.elf
+*.map
+demo/remote.json
+demo/push.json
+demo/bin/
+demo/nets/
+demo/diary.json
+demo/seen.txt
+demo/last.txt
+!firmware/MetaRadarPresence-1.0.21.bin
