@@ -62,11 +62,3 @@ python -m platformio run -e cardputer-adv
 ```
 
 The application image is written to `.pio/build/cardputer-adv/firmware.bin`. Merging that with the bootloader, the partition table, and `boot_app0` at DIO / 8 MB / 80 MHz produces the M5Burner file.
-
----
-
-## Author
-
-[@Metamovidas](https://github.com/Katiuxa)
-
-More projects: [Meta TV](https://github.com/Katiuxa/Meta-TV-IR)
