@@ -14,16 +14,16 @@ Join a Wi-Fi network from the keyboard. The password is typed once and kept on t
 
 The opening sweeps learn who is already there. Those devices are not marked **NEW** and they are not marked **Last**. After that, a real arrival or departure is what the radar reports.
 
-Name anyone from the device list. A name such as Brother, Partner, or Work Laptop stays with that MAC. Until you name them, a private MAC is shown as **Phone/tablet**, the gateway as **Router**, and a known manufacturer when the address matches one: Apple, Samsung, Google, Xiaomi, Huawei, Amazon, Raspberry Pi, Arris, and others in the built-in list. A name you typed is what you see. The guess never replaces it.
+Name anyone from the device list. A name such as Brother, Partner, or Work Laptop stays with that MAC. Until you name them, a private MAC is shown as **Phone/tablet**, the gateway as **Router**, and a known manufacturer when the address matches one: Apple, Samsung, Google, Xiaomi, Huawei, Amazon, Raspberry Pi, Arris, and others in the built-in list.
 
 ---
 
 ## Key features
 
-* **Remote watch:** Turn it on and scan the QR. The Cardputer opens a public page at `bore.pub`. The address on the QR is never your home IP. Open it in Chrome or Firefox, including on mobile data. Keep that tab open. There is no account and no port forwarding.
-* **Alerts on the phone:** The page shows who connected and who left, after the first look, so the household already home does not fire a burst of alerts. **Alert sound on** / **Alert sound off** keeps the banner and drops the beep. Tap a row for the full IP and the MAC. The Name button only renames.
+* **Remote watch:** Turn it on and scan the QR. The Cardputer opens a public page. Open it in Chrome or Firefox, including on mobile data. Keep that tab open. There is no account and no port forwarding.
+* **Alerts on the phone:** The page shows who connected and who left. **Alert sound on** / **Alert sound off** keeps the banner and drops the beep. Tap a row for the full IP and the MAC. The Name button only renames.
 * **On the Cardputer:** Phones, computers, and anything you have named raise a small card. OK closes it. Naming stays on the device list, not on the card. An **ALERT** device repeats the beep until you close it. Plugs and other odd devices stay in the list and do not fill the log every time they sleep.
-* **Last and NEW:** **Last** is the latest arrival after the radar is already running. **NEW** is a device this network has not seen before. The first scan after power-on is neither.
+* **Last and NEW:** **Last** is the latest arrival. **NEW** is a device this network has not seen before.
 * **Online hold:** A phone that locks its screen is not marked away at once. Named devices and phones stay **Online** for about a minute. Other devices, about a minute and a half. Refresh drops them immediately if they do not answer.
 * **Two rest modes:** Both turn the panel off so the radar draws less power, and both keep watching.
   * From the menu, at your desk: the screen stays black, a small notice pops up, and it beeps if sound is on. OK, or a few seconds, and the panel goes dark again.
@@ -31,10 +31,6 @@ Name anyone from the device list. A name such as Brother, Partner, or Work Lapto
 * **Log:** Came, left, and first-time visitors. Orange marks a device that is new to this network.
 * **Storage:** Names, per-network lists, and the log are saved on the microSD under `/metaradar/` when a card is present, and in flash if it is not.
 * **Help:** Eight short pages on the device, then an author page.
-
-The public page is plain HTTP. A browser will usually refuse a system notification there. What works is the banner on the page, the tab title, and the sound if you left it on. Keep the page in the foreground or the alerts stay on that tab until you look.
-
-A phone that hides its address, or that never answers the network, cannot be seen. The radar does not guess past that.
 
 ---
 
@@ -51,9 +47,9 @@ A phone that hides its address, or that never answers the network, cannot be see
 2. Load [`firmware/MetaRadarPresence-1.0.21.bin`](firmware/MetaRadarPresence-1.0.21.bin). This is the full flash image, bootloader included, which is what M5Burner writes.
 3. Flash **1.0.21**.
 
-Flash settings match the image header: ESP32-S3, **DIO**, 8 MB, 80 MHz. QIO does not boot on this board. The header is `E9 03 02 3F`.
+Flash settings: ESP32-S3, **DIO**, 8 MB, 80 MHz.
 
-A file named `MetaRadarPresence-1.0.21-app.bin` is only the application. Do not upload that file to M5Burner.
+`MetaRadarPresence-1.0.21-app.bin` is only the application. M5Burner uses the full image above.
 
 Direct link: https://github.com/Katiuxa/Meta-Radar-Presence/raw/main/firmware/MetaRadarPresence-1.0.21.bin
 
