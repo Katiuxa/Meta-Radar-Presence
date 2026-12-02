@@ -2,7 +2,7 @@
 
 **Who comes and goes on a Wi-Fi network, on an M5Stack Cardputer ADV.**
 
-Current release: [1.0.21](https://github.com/Katiuxa/Meta-Radar-Presence/releases/tag/v1.0.21).
+Current release: [1.5](https://github.com/Katiuxa/Meta-Radar-Presence/releases/tag/v1.5).
 
 Leave the Cardputer on a network you are allowed to watch. It notices phones and computers as they arrive and leave, and it can show the same list on your phone. No app, no account, and nothing to install on the router.
 
@@ -46,14 +46,14 @@ Name anyone from the device list. A name such as Brother, Partner, or Work Lapto
 [M5Burner listing](https://burner.m5stack.com/P4AETB)
 
 1. Open **M5Burner** and select **Cardputer ADV**.
-2. Load [`firmware/MetaRadarPresence-1.0.21.bin`](firmware/MetaRadarPresence-1.0.21.bin). This is the full flash image, bootloader included, which is what M5Burner writes.
-3. Flash **1.0.21**.
+2. Load [`firmware/MetaRadarPresence-1.5.bin`](firmware/MetaRadarPresence-1.5.bin). This is the full flash image, bootloader included, which is what M5Burner writes.
+3. Flash **1.5**.
 
 Flash settings: ESP32-S3, **DIO**, 8 MB, 80 MHz.
 
-`MetaRadarPresence-1.0.21-app.bin` is only the application. M5Burner uses the full image above.
+`MetaRadarPresence-1.5-app.bin` is only the application. M5Burner uses the full image above.
 
-Direct link: https://github.com/Katiuxa/Meta-Radar-Presence/raw/main/firmware/MetaRadarPresence-1.0.21.bin
+Direct link: https://github.com/Katiuxa/Meta-Radar-Presence/raw/main/firmware/MetaRadarPresence-1.5.bin
 
 ---
 
