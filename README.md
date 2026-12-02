@@ -43,6 +43,8 @@ Name anyone from the device list. A name such as Brother, Partner, or Work Lapto
 
 ## Installation (M5Burner)
 
+[M5Burner listing](https://burner.m5stack.com/P4AETB)
+
 1. Open **M5Burner** and select **Cardputer ADV**.
 2. Load [`firmware/MetaRadarPresence-1.0.21.bin`](firmware/MetaRadarPresence-1.0.21.bin). This is the full flash image, bootloader included, which is what M5Burner writes.
 3. Flash **1.0.21**.
